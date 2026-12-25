@@ -145,8 +145,9 @@ test('StandaloneBridge serves authenticated HTML, renderer, art, SSE stream, and
   assert.equal(spawns[0].bin, '/fake/Electron');
   assert.equal(spawns[0].opts.env.ELECTRON_RUN_AS_NODE, undefined);
   assert.ok(spawns[0].args.includes('--no-sandbox'));
-  assert.ok(spawns[0].args.includes('--url'));
-  assert.ok(spawns[0].args.includes('--data-dir'));
+  assert.ok(spawns[0].args.some(arg => arg.startsWith('--url=')));
+  assert.ok(spawns[0].args.some(arg => arg.startsWith('--data-dir=')));
+  assert.ok(spawns[0].args.some(arg => arg.startsWith('--parent-pid=')));
 
   const unauthPaths = ['/', '/pet.js', '/art?name=idle', '/events'];
   for (const p of unauthPaths) {

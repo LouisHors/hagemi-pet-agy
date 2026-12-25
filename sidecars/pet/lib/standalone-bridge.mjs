@@ -374,7 +374,13 @@ export class StandaloneBridge {
     delete env.ELECTRON_RUN_AS_NODE;
     const args = ['--no-sandbox'];
     if (env.HAGEMI_SOFTWARE_GPU === '1') args.push('--disable-gpu');
-    args.push(STANDALONE_MAIN, '--url', this.pageUrl, '--data-dir', this.dataDir);
+    // Use --flag=value form so Chromium/Electron on Windows does not treat trailing paths as positional args.
+    args.push(
+      STANDALONE_MAIN,
+      `--url=${this.pageUrl}`,
+      `--data-dir=${this.dataDir}`,
+      `--parent-pid=${process.pid}`,
+    );
 
     const proc = this.spawnFn(bin, args, {
       cwd: dirname(STANDALONE_MAIN),

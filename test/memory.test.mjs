@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   projectKeyFromPath,
@@ -30,7 +30,7 @@ function tempDir(t) {
 
 test('companionDataDir keeps Hagemi isolated from dsh-whale-musume', () => {
   const defaultDir = companionDataDir({ env: {}, home: '/Users/demo' });
-  assert.equal(defaultDir, '/Users/demo/.gemini/antigravity/hagemi-pet');
+  assert.equal(defaultDir, resolve('/Users/demo', '.gemini', 'antigravity', 'hagemi-pet'));
   assert.ok(!defaultDir.includes('whale'));
   assert.ok(!defaultDir.includes('.dsh'));
 });

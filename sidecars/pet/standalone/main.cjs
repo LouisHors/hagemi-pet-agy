@@ -20,13 +20,18 @@ const {
 } = require('./layout.cjs');
 
 function argValue(name, fallback = '') {
-  const index = process.argv.indexOf(`--${name}`);
-  if (index >= 0 && process.argv[index + 1]) return process.argv[index + 1];
+  const prefix = `--${name}=`;
+  for (let i = 0; i < process.argv.length; i += 1) {
+    const arg = process.argv[i];
+    if (arg.startsWith(prefix)) return arg.slice(prefix.length);
+    if (arg === `--${name}` && process.argv[i + 1]) return process.argv[i + 1];
+  }
   return fallback;
 }
 
 const DATA_DIR = argValue('data-dir') || path.join(os.homedir(), '.gemini', 'antigravity', 'hagemi-pet');
 const PAGE_URL = argValue('url');
+const PARENT_PID = Number(argValue('parent-pid')) || 0;
 const POS_FILE = path.join(DATA_DIR, 'standalone-window.json');
 const LOG_FILE = path.join(DATA_DIR, 'standalone.log');
 const LOG_LIMIT = 256 * 1024;
@@ -419,8 +424,29 @@ function syncDisplayBounds() {
   }
 }
 
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
 function watchHostStdin() {
   if (process.env.HAGEMI_NO_STDIN_GUARD === '1') return;
+  // On Windows, electron.exe is a GUI-subsystem binary without a console stdin handle,
+  // so process.stdin emits EOF/error immediately even when spawned with piped stdio.
+  if (process.platform === 'win32') {
+    if (PARENT_PID > 0) {
+      const timer = setInterval(() => {
+        if (!isProcessAlive(PARENT_PID)) app.quit();
+      }, 2000);
+      timer.unref?.();
+    }
+    return;
+  }
   process.stdin.on('end', () => app.quit());
   process.stdin.on('close', () => app.quit());
   process.stdin.on('error', () => app.quit());
