@@ -3,10 +3,11 @@
 HAGEMI.boot = async function boot(send, options = {}) {
   const { clamp, lerp, rand } = HAGEMI.util;
   const { STAGE, MARGIN } = HAGEMI;
-  const SIZES = { xs: 130, s: 175, m: 225, l: 295, xl: 380 };
+  const SIZES = { xs: 120, s: 150, m: 180, l: 225, xl: 295 };
   const HOST_ID = 'hagemi-pet-host';
   const FADE_MS = 120;
   const POSE_CACHE = 10;
+  const desktopWindow = !!(options.standalone && window.hagemiDesktop && typeof window.hagemiDesktop.setLayout === 'function');
 
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
@@ -50,8 +51,64 @@ HAGEMI.boot = async function boot(send, options = {}) {
   let scale = 0, pixelRatio = 0, screenRatio = 0, spriteW = 0, spriteH = 0;
   let x = 0, y = 0, vx = 0, vy = 0;
   let dragging = null;
+  let pointerX = 0, pointerY = 0;
+  let desktopLayout = { width: 288, height: 288, left: 54, top: 54, petSize: 180, petCenterX: 144, petCenterY: 144, overlaySide: 'left' };
+  let layoutSeq = 0, lastBubbleRectKey = '';
+  const desktopUnsubs = [];
   const abort = new AbortController();
   const listen = (target, type, handler, extra = {}) => target.addEventListener(type, handler, { signal: abort.signal, ...extra });
+
+  function currentOverlaySpec(override) {
+    if (override !== undefined) return override;
+    if (panel.classList.contains('show')) return { width: 320, height: 640 };
+    if (menu.classList.contains('show')) return { width: 210, height: 420 };
+    return null;
+  }
+
+  function applyDesktopLayout(next) {
+    if (!desktopWindow || !next || typeof next.width !== 'number') return;
+    desktopLayout = { ...desktopLayout, ...next };
+    docked = null;
+    x = desktopLayout.petCenterX;
+    y = desktopLayout.petCenterY;
+    if (scale > 0) {
+      const ratio = window.devicePixelRatio || 1;
+      const snap = value => Math.round(value * ratio) / ratio;
+      stage.style.transform = `translate3d(${snap(x - (STAGE.w / 2 + MARGIN) * scale)}px, ${snap(y - (STAGE.h / 2 + MARGIN) * scale)}px, 0)`;
+    }
+    if (speech && bubble.classList.contains('show')) placeBubble();
+    if (hud.classList.contains('show')) placeHud();
+    if (menu.classList.contains('show')) placeMenuInView(pointerX, pointerY);
+    if (panel.classList.contains('show')) placePanelInView();
+  }
+
+  async function syncDesktopLayout(overlayOverride) {
+    if (!desktopWindow) return desktopLayout;
+    const req = {
+      petSize: Math.round(spriteH || SIZES[settings.size] || SIZES.m),
+      bubble: !!speech || bubble.classList.contains('show'),
+      hud: hud.classList.contains('show'),
+      overlay: currentOverlaySpec(overlayOverride),
+    };
+    const seq = ++layoutSeq;
+    try {
+      const res = await window.hagemiDesktop.setLayout(req);
+      if (running && seq === layoutSeq && res) applyDesktopLayout(res);
+      return res || desktopLayout;
+    } catch {
+      return desktopLayout;
+    }
+  }
+
+  function reportBubbleRect(rect) {
+    if (!desktopWindow || typeof window.hagemiDesktop?.setBubbleRect !== 'function') return;
+    const key = rect
+      ? [Math.round(rect.left / 2), Math.round(rect.top / 2), Math.round((rect.right - rect.left) / 2), Math.round((rect.bottom - rect.top) / 2)].join(':')
+      : '';
+    if (key === lastBubbleRectKey) return;
+    lastBubbleRectKey = key;
+    window.hagemiDesktop.setBubbleRect(rect);
+  }
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   animator.setReducedMotion(reducedMotion.matches);
@@ -138,17 +195,30 @@ HAGEMI.boot = async function boot(send, options = {}) {
     const pixelW = Math.ceil((STAGE.w + MARGIN * 2) * scale * pixelRatio), pixelH = Math.ceil((STAGE.h + MARGIN * 2) * scale * pixelRatio);
     stage.style.width = `${pixelW / pixelRatio}px`;
     stage.style.height = `${pixelH / pixelRatio}px`;
-    hit.style.left = `${MARGIN * scale}px`;
-    hit.style.top = `${MARGIN * scale}px`;
-    hit.style.width = `${STAGE.w * scale}px`;
-    hit.style.height = `${spriteH}px`;
+    if (desktopWindow) {
+      const hitW = Math.round(spriteH * 0.86);
+      const hitH = Math.round(spriteH * 0.96);
+      hit.style.left = `${(STAGE.w / 2 + MARGIN) * scale - hitW / 2}px`;
+      hit.style.top = `${(STAGE.h / 2 + MARGIN) * scale - hitH / 2}px`;
+      hit.style.width = `${hitW}px`;
+      hit.style.height = `${hitH}px`;
+      hit.style.pointerEvents = 'auto';
+      syncDesktopLayout();
+    } else {
+      hit.style.left = `${MARGIN * scale}px`;
+      hit.style.top = `${MARGIN * scale}px`;
+      hit.style.width = `${STAGE.w * scale}px`;
+      hit.style.height = `${spriteH}px`;
+    }
     rig.resize(pixelW, pixelH);
     fx.resize(pixelW, pixelH);
     keepInBounds();
   }
 
-  const viewW = () => window.innerWidth, viewH = () => window.innerHeight;
+  const viewW = () => (desktopWindow ? desktopLayout.width : window.innerWidth);
+  const viewH = () => (desktopWindow ? desktopLayout.height : window.innerHeight);
   function keepInBounds() {
+    if (desktopWindow) { docked = null; x = desktopLayout.petCenterX; y = desktopLayout.petCenterY; return; }
     if (docked) { x = docked === 'left' ? 0 : viewW(); y = clamp(y, spriteH * 0.3, Math.max(spriteH * 0.3, viewH() - spriteH * 0.3)); return; }
     const marginX = spriteW * 0.22, marginY = spriteH * 0.2;
     x = clamp(x, marginX, Math.max(marginX, viewW() - marginX));
@@ -159,12 +229,14 @@ HAGEMI.boot = async function boot(send, options = {}) {
   // arrives, and a resize should carry her along rather than strand her.
   let anchor = null, docked = null;
   function placeInitial() {
+    if (desktopWindow) { docked = null; anchor = null; settle(); return; }
     const p = settings.position;
     anchor = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
     docked = p && (p.dock === 'left' || p.dock === 'right') ? p.dock : null;
     settle();
   }
   function settle() {
+    if (desktopWindow) { docked = null; x = desktopLayout.petCenterX; y = desktopLayout.petCenterY; return; }
     if (viewW() < 8 || viewH() < 8) return;
     if (!anchor) anchor = { x: 1 - (spriteW * 0.7) / viewW(), y: 1 - (spriteH * 0.62) / viewH() };
     x = anchor.x * viewW();
@@ -178,15 +250,22 @@ HAGEMI.boot = async function boot(send, options = {}) {
   function placeBubble() {
     const width = bubble.offsetWidth, height = bubble.offsetHeight;
     const headX = docked === 'left' ? x + spriteW * 0.26 : docked === 'right' ? x - spriteW * 0.26 : x, top = y - spriteH * 0.52;
-    let left = clamp(headX - width / 2, 8, viewW() - width - 8), topPx = top - height - 4, side = 'above';
+    let left = clamp(headX - width / 2, 8, Math.max(8, viewW() - width - 8)), topPx = top - height - 4, side = 'above';
     if (topPx < 6) {
       const roomRight = viewW() - (x + spriteW * 0.5);
       if (roomRight > width + 12) { left = x + spriteW * 0.46; side = 'right'; } else { left = Math.max(8, x - spriteW * 0.46 - width); side = 'left'; }
-      topPx = clamp(y - spriteH * 0.38, 6, viewH() - height - 6);
+      topPx = clamp(y - spriteH * 0.38, 6, Math.max(6, viewH() - height - 6));
     }
     bubble.style.transform = `translate3d(${left}px, ${topPx}px, 0)`;
     bubble.dataset.side = side;
     bubble.style.setProperty('--tail-x', `${clamp(headX - left, 18, width - 18)}px`);
+    if (desktopWindow) {
+      if (speech && bubble.classList.contains('show') && width > 0 && height > 0) {
+        reportBubbleRect({ left, top: topPx, right: left + width, bottom: topPx + height });
+      } else {
+        reportBubbleRect(null);
+      }
+    }
   }
   function startSpeech(item) {
     const cjk = /[㐀-鿿぀-ヿ]/.test(item.text);
@@ -195,6 +274,7 @@ HAGEMI.boot = async function boot(send, options = {}) {
     bubbleMark.textContent = item.ai ? '✦' : '';
     bubble.classList.add('show');
     placeBubble();
+    if (desktopWindow) syncDesktopLayout().then(() => { if (running && speech) placeBubble(); });
     const mood = HAGEMI.MOODS[item.mood];
     if (mood && !sulking && !dragging && !docked) animator.override(mood, speech.hold + 600);
     animator.setTalking(true);
@@ -219,9 +299,12 @@ HAGEMI.boot = async function boot(send, options = {}) {
     }
   }
   function closeBubble() {
+    const hadSpeech = !!speech || bubble.classList.contains('show');
     speech = null;
     animator.setTalking(false);
     bubble.classList.remove('show');
+    reportBubbleRect(null);
+    if (desktopWindow && hadSpeech) syncDesktopLayout();
   }
   listen(bubble, 'click', closeBubble);
 
@@ -248,10 +331,36 @@ HAGEMI.boot = async function boot(send, options = {}) {
     hud.style.transform = `translate3d(${left}px, ${top}px, 0)`;
   }
   let hoverTimer = 0;
-  function showHud() { if (hudRows.length && !dragging && !menu.classList.contains('show') && !panel.classList.contains('show')) { renderHud(); hud.classList.add('show'); placeHud(); animator.setMood({ showStash: true }); } }
-  function hideHud() { hud.classList.remove('show'); animator.setMood({ showStash: false }); }
+  function showHud() {
+    if (hudRows.length && !dragging && !menu.classList.contains('show') && !panel.classList.contains('show')) {
+      renderHud();
+      hud.classList.add('show');
+      placeHud();
+      animator.setMood({ showStash: true });
+      if (desktopWindow) syncDesktopLayout().then(() => { if (running && hud.classList.contains('show')) placeHud(); });
+    }
+  }
+  function hideHud() {
+    const wasOpen = hud.classList.contains('show');
+    hud.classList.remove('show');
+    animator.setMood({ showStash: false });
+    if (desktopWindow && wasOpen) syncDesktopLayout();
+  }
 
-  function openMenu(px, py) {
+  function placeMenuInView(px = pointerX, py = pointerY) {
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    if (desktopWindow) {
+      const petHalf = (spriteW || desktopLayout.petSize) * 0.5;
+      const desiredLeft = desktopLayout.overlaySide === 'left' ? x - petHalf - width - 8 : x + petHalf + 8;
+      const left = clamp(desiredLeft, 6, Math.max(6, viewW() - width - 6));
+      const top = clamp(y - height / 2, 6, Math.max(6, viewH() - height - 6));
+      menu.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+      return;
+    }
+    menu.style.transform = `translate3d(${clamp(px, 6, viewW() - width - 6)}px, ${clamp(py, 6, viewH() - height - 6)}px, 0)`;
+  }
+
+  async function openMenu(px, py) {
     // The status panel would open behind the menu once the hover delay ran out.
     clearTimeout(hoverTimer);
     hideHud();
@@ -278,11 +387,21 @@ HAGEMI.boot = async function boot(send, options = {}) {
     item(ui.settings || 'Settings…', () => openPanel());
     item((updateState.phase === 'available' ? ui.update_available_menu : ui.update_menu) || '🐾 Check for updates…', () => { openPanel(); if (updateState.phase === 'idle') send({ type: 'update_check' }); });
     item(ui.hide || 'Hide for 1 hour', () => patch({ hiddenUntil: Date.now() + 3600000 }));
+    if (desktopWindow) menu.style.visibility = 'hidden';
     menu.classList.add('show');
-    const width = menu.offsetWidth, height = menu.offsetHeight;
-    menu.style.transform = `translate3d(${clamp(px, 6, viewW() - width - 6)}px, ${clamp(py, 6, viewH() - height - 6)}px, 0)`;
+    if (desktopWindow) {
+      await syncDesktopLayout({ width: 210, height: 420 });
+      if (!running || !menu.classList.contains('show')) { menu.style.visibility = ''; return; }
+    }
+    placeMenuInView(px, py);
+    menu.style.visibility = '';
   }
-  function closeMenu() { menu.classList.remove('show'); }
+  function closeMenu() {
+    const wasOpen = menu.classList.contains('show');
+    menu.classList.remove('show');
+    menu.style.visibility = '';
+    if (desktopWindow && wasOpen) syncDesktopLayout();
+  }
   // A closed shadow root hides its insides from the window, so clicks are told apart in two places:
   // the window only sees clicks elsewhere in the app, and the root sees which of her parts was hit.
   listen(window, 'pointerdown', event => { if (!event.composedPath().includes(host)) { closeMenu(); closePanel(); } }, { capture: true });
@@ -315,7 +434,22 @@ HAGEMI.boot = async function boot(send, options = {}) {
     button.disabled = ['checking', 'installing', 'installed'].includes(updateState.phase);
     button.addEventListener('click', () => send({ type: install ? 'update_install' : 'update_check' }));
   }
-  function openPanel() {
+  function placePanelInView() {
+    const width = panel.offsetWidth, height = panel.offsetHeight;
+    if (desktopWindow) {
+      const petHalf = (spriteW || desktopLayout.petSize) * 0.5;
+      const desiredLeft = desktopLayout.overlaySide === 'left' ? x - petHalf - width - 10 : x + petHalf + 10;
+      const left = clamp(desiredLeft, 8, Math.max(8, viewW() - width - 8));
+      const top = clamp(y - height / 2, 8, Math.max(8, viewH() - height - 8));
+      panel.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+      return;
+    }
+    const left = x + spriteW * 0.5 + width + 10 < viewW() ? x + spriteW * 0.5 : Math.max(8, x - spriteW * 0.5 - width);
+    panel.style.transform = `translate3d(${clamp(left, 8, viewW() - width - 8)}px, ${clamp(y - height / 2, 8, Math.max(8, viewH() - height - 8))}px, 0)`;
+  }
+
+  async function openPanel() {
+    const alreadyOpen = panel.classList.contains('show');
     panel.replaceChildren();
     const s = settings, ai = settings.ai || {};
     const head = make('div', 'panel-head', panel);
@@ -401,13 +535,22 @@ HAGEMI.boot = async function boot(send, options = {}) {
       link.rel = 'noopener noreferrer';
       link.textContent = ui[key] || href;
     }
+    if (desktopWindow && !alreadyOpen) panel.style.visibility = 'hidden';
     panel.classList.add('show');
-    const width = panel.offsetWidth, height = panel.offsetHeight;
-    const left = x + spriteW * 0.5 + width + 10 < viewW() ? x + spriteW * 0.5 : Math.max(8, x - spriteW * 0.5 - width);
-    panel.style.transform = `translate3d(${clamp(left, 8, viewW() - width - 8)}px, ${clamp(y - height / 2, 8, Math.max(8, viewH() - height - 8))}px, 0)`;
+    if (desktopWindow) {
+      await syncDesktopLayout({ width: 320, height: 640 });
+      if (!running || !panel.classList.contains('show')) { panel.style.visibility = ''; return; }
+    }
+    placePanelInView();
+    panel.style.visibility = '';
     send({ type: 'panelOpened' });
   }
-  function closePanel() { panel.classList.remove('show'); }
+  function closePanel() {
+    const wasOpen = panel.classList.contains('show');
+    panel.classList.remove('show');
+    panel.style.visibility = '';
+    if (desktopWindow && wasOpen) syncDesktopLayout();
+  }
   // Typing in the form must not reach the app's keyboard shortcuts or composer.
   for (const type of ['keydown', 'keyup', 'keypress']) listen(panel, type, event => { event.stopPropagation(); if (event.key === 'Escape') closePanel(); });
 
@@ -420,7 +563,7 @@ HAGEMI.boot = async function boot(send, options = {}) {
   function applyVisibility() {
     const hidden = settings.hidden || (settings.hiddenUntil && Date.now() < settings.hiddenUntil);
     stage.style.display = hidden ? 'none' : 'block';
-    if (hidden) { closeBubble(); hideHud(); }
+    if (hidden) { closeBubble(); hideHud(); closeMenu(); closePanel(); }
   }
 
   // ---- Touch: pokes, pats, shakes, a short temper -----------------------------------------
@@ -471,6 +614,10 @@ HAGEMI.boot = async function boot(send, options = {}) {
 
   // Click-through: the hit box only catches the pointer over painted pixels.
   function updateHitTest(event) {
+    if (desktopWindow) {
+      if (hit.style.pointerEvents !== 'auto') hit.style.pointerEvents = 'auto';
+      return;
+    }
     if (dragging) return;
     const originX = x - (STAGE.w / 2) * scale, originY = y - (STAGE.h / 2) * scale;
     const artX = (event.clientX - originX) / scale, artY = (event.clientY - originY) / scale;
@@ -485,12 +632,53 @@ HAGEMI.boot = async function boot(send, options = {}) {
     event.preventDefault();
     hit.setPointerCapture(event.pointerId);
     clearTimeout(hoverTimer);
-    dragging = { id: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - x, offsetY: event.clientY - y, moved: false, at: performance.now(), px: event.clientX, py: event.clientY };
+    dragging = {
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - x,
+      offsetY: event.clientY - y,
+      startScreenX: event.screenX,
+      startScreenY: event.screenY,
+      lastScreenX: event.screenX,
+      lastScreenY: event.screenY,
+      lastAt: performance.now(),
+      moved: false,
+      at: performance.now(),
+      px: event.clientX,
+      py: event.clientY,
+    };
+    if (desktopWindow) window.hagemiDesktop.setBusy(true);
     closeBubble();
     hideHud();
   });
   listen(hit, 'pointermove', event => {
     if (!dragging || event.pointerId !== dragging.id) return;
+    if (desktopWindow) {
+      const sdx = event.screenX - dragging.startScreenX;
+      const sdy = event.screenY - dragging.startScreenY;
+      if (!dragging.moved && Math.hypot(sdx, sdy) > 4) {
+        dragging.moved = true;
+        window.hagemiDesktop.dragStart();
+        animator.override('dragged', 1e9);
+        send({ type: 'touch', kind: 'grab' });
+      }
+      if (dragging.moved) {
+        window.hagemiDesktop.dragMove();
+        const now = performance.now();
+        const dt = Math.max(0.008, (now - dragging.lastAt) / 1000);
+        const mvx = (event.screenX - dragging.lastScreenX) / dt;
+        const mvy = (event.screenY - dragging.lastScreenY) / dt;
+        vx = lerp(vx, mvx, 0.45);
+        vy = lerp(vy, mvy, 0.45);
+        const sign = Math.sign(vx);
+        if (Math.abs(vx) > 700 && sign && sign !== shakeSign) { shakeSign = sign; shakeFlips++; shakeClock = 0; }
+        dragging.lastScreenX = event.screenX;
+        dragging.lastScreenY = event.screenY;
+        dragging.lastAt = now;
+      }
+      return;
+    }
     if (!dragging.moved && Math.hypot(event.clientX - dragging.startX, event.clientY - dragging.startY) > 4) {
       dragging.moved = true;
       if (docked) {
@@ -509,6 +697,31 @@ HAGEMI.boot = async function boot(send, options = {}) {
     if (!dragging || (event.pointerId !== undefined && event.pointerId !== dragging.id)) return;
     const now = performance.now(), wasDrag = dragging.moved, heldAt = dragging.at, startY = dragging.startY;
     dragging = null;
+    if (desktopWindow) {
+      if (wasDrag) {
+        window.hagemiDesktop.dragEnd();
+        animator.clearOverride('dragged');
+        if (shakeFlips >= 4) {
+          animator.override('dizzy', 3200);
+          send({ type: 'touch', kind: 'shaken' });
+        }
+        shakeFlips = 0;
+      } else {
+        window.hagemiDesktop.setBusy(false);
+        if (now - heldAt < 400) {
+          const isDouble = now - lastClickAt < 320;
+          lastClickAt = now;
+          if (isDouble) {
+            animator.override('gift', 1200);
+            send({ type: 'talk' });
+          } else {
+            poked(inHead(startY));
+          }
+        }
+      }
+      vx = vy = 0;
+      return;
+    }
     if (wasDrag) {
       animator.clearOverride('dragged');
       if (shakeFlips >= 4) {
@@ -536,6 +749,10 @@ HAGEMI.boot = async function boot(send, options = {}) {
   };
   listen(hit, 'pointerup', endDrag);
   listen(hit, 'pointercancel', endDrag);
+  if (desktopWindow) {
+    listen(window, 'pointerup', endDrag, { capture: true });
+    listen(window, 'pointercancel', endDrag, { capture: true });
+  }
   listen(hit, 'contextmenu', event => { event.preventDefault(); openMenu(event.clientX, event.clientY); });
   listen(hit, 'pointerenter', () => {
     clearTimeout(hoverTimer);
@@ -553,7 +770,6 @@ HAGEMI.boot = async function boot(send, options = {}) {
     if (rub > 260) { rub = 120; petted(); }
   });
 
-  let pointerX = 0, pointerY = 0;
   listen(window, 'pointermove', event => {
     pointerX = event.clientX;
     pointerY = event.clientY;
@@ -562,13 +778,35 @@ HAGEMI.boot = async function boot(send, options = {}) {
   }, { passive: true, capture: true });
   // Only the time of the keystroke is ever used; the key itself is never read.
   listen(window, 'keydown', () => { lastKeyAt = performance.now(); }, { passive: true, capture: true });
-  listen(window, 'resize', () => { applySize(); settle(); }, { passive: true });
+  listen(window, 'resize', () => {
+    if (desktopWindow) {
+      if ((window.devicePixelRatio || 1) !== screenRatio) applySize();
+      settle();
+      return;
+    }
+    applySize();
+    settle();
+  }, { passive: true });
 
   // Tell the sidecar when nobody is looking, so she does not spend tokens on an empty room.
-  const presence = () => send({ type: 'presence', visible: !document.hidden, focused: document.hasFocus(), idleMs: Math.round(performance.now() - Math.max(lastPointerAt, lastKeyAt)), language: navigator.language });
+  const presence = () => send({
+    type: 'presence',
+    visible: !document.hidden,
+    focused: (options.standalone && window.hagemiDesktop) ? !document.hidden : document.hasFocus(),
+    idleMs: Math.round(performance.now() - Math.max(lastPointerAt, lastKeyAt)),
+    language: navigator.language,
+  });
   listen(document, 'visibilitychange', presence);
   listen(window, 'focus', presence);
-  listen(window, 'blur', presence);
+  listen(window, 'blur', () => {
+    if (desktopWindow && !dragging) {
+      closeMenu();
+      const selectActive = root.activeElement?.tagName === 'SELECT' || document.activeElement?.tagName === 'SELECT';
+      if (!(panel.classList.contains('show') && selectActive)) closePanel();
+      window.hagemiDesktop.setBusy(false);
+    }
+    presence();
+  });
   const presenceTimer = setInterval(presence, 15000);
 
   // ---- Frame loop -----------------------------------------------------------------------
@@ -576,6 +814,7 @@ HAGEMI.boot = async function boot(send, options = {}) {
   let saveTimer = 0, savedAt = { x: -1, y: -1 }, lastMessageAt = performance.now();
 
   function savePosition() {
+    if (desktopWindow) return;
     savedAt = { x, y };
     anchor = { x: x / viewW(), y: y / viewH() };
     settings.position = docked ? { ...anchor, dock: docked } : anchor;
@@ -594,7 +833,20 @@ HAGEMI.boot = async function boot(send, options = {}) {
     t += dt;
     if (!anchor) settle();
 
-    if (dragging && dragging.moved) {
+    if (desktopWindow) {
+      x = desktopLayout.petCenterX;
+      y = desktopLayout.petCenterY;
+      if (dragging && dragging.moved) {
+        shakeClock += dt;
+        if (shakeClock > 0.6) shakeFlips = 0;
+      } else {
+        const decay = Math.exp(-dt * 12);
+        vx *= decay;
+        vy *= decay;
+        if (Math.abs(vx) < 2) vx = 0;
+        if (Math.abs(vy) < 2) vy = 0;
+      }
+    } else if (dragging && dragging.moved) {
       const goalX = dragging.px - dragging.offsetX, goalY = dragging.py - dragging.offsetY;
       const nextX = lerp(x, goalX, 1 - Math.exp(-dt * 24)), nextY = lerp(y, goalY, 1 - Math.exp(-dt * 24));
       vx = (nextX - x) / Math.max(dt, 0.001);
@@ -633,7 +885,7 @@ HAGEMI.boot = async function boot(send, options = {}) {
     stage.style.transform = `translate3d(${snap(x - (STAGE.w / 2 + MARGIN) * scale)}px, ${snap(y - (STAGE.h / 2 + MARGIN) * scale)}px, 0)`;
 
     // Persist where she was left, once she has settled.
-    if (!dragging && !vx && !vy && (Math.abs(x - savedAt.x) > 1 || Math.abs(y - savedAt.y) > 1)) {
+    if (!desktopWindow && !dragging && !vx && !vy && (Math.abs(x - savedAt.x) > 1 || Math.abs(y - savedAt.y) > 1)) {
       saveTimer += dt;
       if (saveTimer > 0.6) { saveTimer = 0; savePosition(); }
     }
@@ -698,6 +950,7 @@ HAGEMI.boot = async function boot(send, options = {}) {
     cancelAnimationFrame(raf);
     clearInterval(presenceTimer);
     clearTimeout(hoverTimer);
+    for (const unsub of desktopUnsubs.splice(0)) try { unsub(); } catch {}
     abort.abort();
     rig.destroy();
     fx.clear();
@@ -760,7 +1013,20 @@ HAGEMI.boot = async function boot(send, options = {}) {
   }
 
   document.documentElement.appendChild(host);
-  hit.style.pointerEvents = 'none';
+  hit.style.pointerEvents = desktopWindow ? 'auto' : 'none';
+  if (desktopWindow) {
+    if (typeof window.hagemiDesktop.onLayout === 'function') {
+      desktopUnsubs.push(window.hagemiDesktop.onLayout(applyDesktopLayout));
+    }
+    if (typeof window.hagemiDesktop.onCursor === 'function') {
+      desktopUnsubs.push(window.hagemiDesktop.onCursor(pos => {
+        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return;
+        pointerX = pos.x;
+        pointerY = pos.y;
+        lastPointerAt = performance.now();
+      }));
+    }
+  }
   applySize();
   placeInitial();
   usePose('idle');

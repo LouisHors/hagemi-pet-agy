@@ -1,12 +1,13 @@
 {
   "name": "hagemi-pet-agy",
-  "version": "0.1.1",
-  "description": "A chibi Gemini catgirl desktop pet for the Antigravity app: reacts to your agents, quota and the time of day.",
+  "version": "0.2.0",
+  "description": "A chibi Gemini catgirl desktop pet for the Antigravity app: reacts to your agents, quota and the time of day, with independent persona, layered memory and bidirectional MCP control.",
   "type": "module",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "author": "KCFindstr",
-  "repository": { "type": "git", "url": "https://github.com/KCFindstr/hagemi-pet-agy.git" },
+  "homepage": "https://github.com/LouisHors/hagemi-pet-agy#readme",
+  "repository": { "type": "git", "url": "https://github.com/LouisHors/hagemi-pet-agy.git" },
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
@@ -14,6 +15,7 @@
     "dev": "node tools/dev.mjs",
     "install:local": "node tools/install-local.mjs",
     "uninstall:local": "node tools/install-local.mjs --uninstall",
+    "sync": "node tools/sync.mjs",
     "build:rig": "python tools/build_rig.py",
     "build:under": "python tools/inpaint_under.py",
     "media": "node tools/readme-media.mjs"

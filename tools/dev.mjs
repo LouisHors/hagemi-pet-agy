@@ -9,7 +9,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const child = spawn(process.execPath, ['main.mjs'], {
   cwd: join(ROOT, 'sidecars', 'pet'),
   stdio: 'inherit',
-  env: { ...process.env, HAGEMI_DEBUG: '1', ANTIGRAVITY_EXECUTABLE_DATA_DIR: join(ROOT, '.dev-data') },
+  env: {
+    ...process.env,
+    HAGEMI_DEBUG: '1',
+    ANTIGRAVITY_EXECUTABLE_DATA_DIR: join(ROOT, '.dev-data'),
+    HAGEMI_DATA_DIR: join(ROOT, '.dev-data', 'companion'),
+  },
 });
 child.on('exit', code => process.exit(code ?? 0));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));

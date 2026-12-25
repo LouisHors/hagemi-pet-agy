@@ -12,7 +12,22 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = 'hagemi-pet-agy', SIDECAR = `${NAME}/pet`;
 const CONFIG_DIR = join(homedir(), '.gemini', 'config');
 const TARGET = join(CONFIG_DIR, 'plugins', NAME);
-const PAYLOAD = ['plugin.json', 'README.md', 'README.zh-CN.md', 'LICENSE', 'NOTICE.md', 'assets', 'sidecars'];
+const PAYLOAD = [
+  'plugin.json',
+  'README.md',
+  'README.zh-CN.md',
+  'LICENSE',
+  'NOTICE.md',
+  'assets',
+  'sidecars',
+  'rules',
+  'hooks.json',
+  'mcp_config.json',
+  'lib',
+  'hooks',
+  'mcp',
+  'tools/sync.mjs',
+];
 const uninstall = process.argv.includes('--uninstall');
 
 async function setEnabled(enabled) {
@@ -70,7 +85,12 @@ if (existsSync(TARGET)) {
 }
 mkdirSync(TARGET, { recursive: true });
 for (const item of PAYLOAD) {
-  if (existsSync(join(ROOT, item))) cpSync(join(ROOT, item), join(TARGET, item), { recursive: true });
+  const src = join(ROOT, item);
+  const dst = join(TARGET, item);
+  if (existsSync(src)) {
+    mkdirSync(dirname(dst), { recursive: true });
+    cpSync(src, dst, { recursive: true });
+  }
 }
 const via = await setEnabled(true);
 console.log(`Installed to ${TARGET} and enabled through the ${via}.`);

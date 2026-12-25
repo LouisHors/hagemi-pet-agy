@@ -72,7 +72,7 @@ export class LanguageServer {
     const address = env.ANTIGRAVITY_LS_ADDRESS, csrf = env.ANTIGRAVITY_CSRF_TOKEN;
     if (address && csrf) {
       const index = address.lastIndexOf(':');
-      this.endpoint = { host: address.slice(0, index) || '127.0.0.1', port: Number(address.slice(index + 1)), csrf };
+      this.endpoint = { host: (address.slice(0, index) || '127.0.0.1').replace(/^\[|\]$/g, ''), port: Number(address.slice(index + 1)), csrf };
       this.fromHost = true;
     }
   }

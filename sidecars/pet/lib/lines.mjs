@@ -8,11 +8,11 @@ export const LINES = {
     greet_morning: l(
       "happy",
       "Morning! I'm extremely awake. Mostly.",
-      "Good morning, big cat. Stretch first, deploy later.",
+      "Good morning, Master. Stretch first, deploy later.",
     ),
     greet_noon: l(
       "happy",
-      "Lunch time. Big cats refuel too, you know.",
+      "Lunch time. Even Master needs to refuel, you know.",
       "Did you eat? I could go for a big fat fish right now.",
     ),
     greet_afternoon: l(
@@ -102,7 +102,7 @@ export const LINES = {
     waiting: l(
       "surprised",
       "Hey! Over here! It needs your answer.",
-      "Waiting on you, big cat. Tap tap tap.",
+      "Waiting on you, Master. Tap tap tap.",
     ),
     subagent_start: l(
       "excited",
@@ -177,7 +177,7 @@ export const LINES = {
     ),
     late_night: l(
       "sleepy",
-      "It's past {name}. Big cats need sleep too.",
+      "It's past {name}. Even Master needs sleep.",
       "Still up? I will float beside you, but tomorrow-you will hate this.",
     ),
     long_session: l(
@@ -229,19 +229,19 @@ export const LINES = {
     talk_offline: l(
       "thinking",
       "Mm? I am here. Just floating.",
-      "Pet me or give me a task, big cat.",
+      "Pet me or give me a task, Master.",
     ),
-    bye: l("happy", "See you, big cat!"),
+    bye: l("happy", "See you, Master!"),
   },
   zhs: {
     greet_morning: l(
       "happy",
       "早呀！本喵极其清醒，大概。",
-      "早安，大号猫猫。先伸懒腰，再上线喵。",
+      "早安，主人。先伸懒腰，再上线喵。",
     ),
     greet_noon: l(
       "happy",
-      "饭点到啦，大号猫猫也要吃饭的。",
+      "饭点到啦，主人也要吃饭的。",
       "吃了吗？本喵馋那条大肥鱼了。",
     ),
     greet_afternoon: l(
@@ -301,7 +301,7 @@ export const LINES = {
     waiting: l(
       "surprised",
       "喂！这边！在等你回话呢。",
-      "等你点头呢，大号猫猫，哒哒哒。",
+      "等你点头呢，主人，哒哒哒。",
     ),
     subagent_start: l(
       "excited",
@@ -369,7 +369,7 @@ export const LINES = {
     ),
     late_night: l(
       "sleepy",
-      "都过 {name} 了，大号猫猫也要睡觉。",
+      "都过 {name} 了，主人也要睡觉。",
       "还不睡？我陪你飘着，但明天的你会恨你的。",
     ),
     long_session: l(
@@ -402,9 +402,9 @@ export const LINES = {
     talk_offline: l(
       "thinking",
       "嗯？我在呢，飘着。",
-      "摸摸我，或者给我点活干，大号猫猫。",
+      "摸摸我，或者给我点活干，主人。",
     ),
-    bye: l("happy", "下次见，大号猫猫！"),
+    bye: l("happy", "下次见，主人！"),
   },
 };
 
@@ -429,12 +429,12 @@ export const UI = {
     update_checking: "Peeking…",
     update_installing: "Grooming my fur…",
     update_installed: "Be right back!",
-    update_status_idle: "Want me to peek at GitHub for a newer me, big cat?",
+    update_status_idle: "Want me to peek at GitHub for a newer me, Master?",
     update_status_checking: "Ears up... floating over to GitHub to check.",
     update_status_available: "Ooh, there's a shiny new version of me on GitHub!",
-    update_status_manual: "Spotted the latest version on GitHub, big cat!",
+    update_status_manual: "Spotted the latest version on GitHub, Master!",
     update_status_current: "Already the latest me. Extremely up to date, nya.",
-    update_status_installing: "Pulling in the new me. Don't wander off, big cat.",
+    update_status_installing: "Pulling in the new me. Don't wander off, Master.",
     update_status_installed: "All updated! Quick hop and I'll float right back, nya.",
     update_status_error: "Oops, sorry... wait, that wasn't my fault!",
     update_reason_checkout: "I'm running from a dev or copied folder here. Pull the repo yourself or reinstall me from GitHub.",
@@ -517,12 +517,12 @@ export const UI = {
     update_checking: "探头张望中…",
     update_installing: "梳毛升级中…",
     update_installed: "眨眼就回来！",
-    update_status_idle: "大号猫猫，要我去 GitHub 看看有没有新本喵吗？",
+    update_status_idle: "主人，要我去 GitHub 看看有没有新本喵吗？",
     update_status_checking: "竖起耳朵……本喵飘去 GitHub 瞄一眼。",
     update_status_available: "哇，GitHub 上有极其新鲜的本喵诶！",
-    update_status_manual: "瞄到 GitHub 上的最新版本啦，大号猫猫！",
+    update_status_manual: "瞄到 GitHub 上的最新版本啦，主人！",
     update_status_current: "本喵已经是最新版啦，极其完美喵~",
-    update_status_installing: "正在把新本喵拉下来，大号猫猫乖乖等我一下。",
+    update_status_installing: "正在把新本喵拉下来，主人乖乖等我一下。",
     update_status_installed: "升好级啦！本喵转个身就飘回来喵~",
     update_status_error: "对不起对不起……等等，这不怪本喵吧！",
     update_reason_checkout: "我现在跑在开发目录或本地副本里，手动拉下代码，或者从 GitHub 重装我吧。",

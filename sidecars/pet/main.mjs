@@ -13,7 +13,11 @@ import { Monitor } from './lib/monitor.mjs';
 import { formatDuration, isResetSoon, levelForModel, parseQuota, quotaEvents, quotaRows, summarize } from './lib/quota.mjs';
 import { readArt } from './lib/renderer-source.mjs';
 import { SettingsStore } from './lib/settings.mjs';
+import { resolveDisplayMode, resolveElectronBinary, StandaloneBridge } from './lib/standalone-bridge.mjs';
 import { Updater, UPDATE_INTERVAL_MS } from './lib/updater.mjs';
+import { companionDataDir } from '../../lib/paths.mjs';
+import { recordInteraction } from '../../lib/profile-store.mjs';
+import { startIpcServer } from './lib/ipc-server.mjs';
 
 const MINUTE = 60000;
 const log = message => console.log(`[hagemi] ${message}`);
@@ -21,6 +25,7 @@ const log = message => console.log(`[hagemi] ${message}`);
 const geminiDir = process.env.ANTIGRAVITY_GEMINI_DIR || join(homedir(), '.gemini');
 const appDataDir = resolve(geminiDir, process.env.ANTIGRAVITY_APP_DATA_DIR || 'antigravity');
 const dataDir = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR || join(appDataDir, 'sidecar_data', 'hagemi-pet-agy', 'pet', 'data');
+const companionDir = companionDataDir();
 
 // The host starts sidecars inside the plugin folder, and on Windows the current directory of a
 // running process cannot be removed. Move out so the plugin can be updated or uninstalled.
@@ -44,7 +49,71 @@ const language = () => resolveLanguage(settings.value.language, appLanguage);
 const ui = () => UI[language()];
 const quotaOptions = () => ({ lowAt: settings.value.quota.lowAt, criticalAt: settings.value.quota.criticalAt, resetSoonMs: settings.value.quota.resetSoonMin * MINUTE });
 
-const bridge = new RendererBridge({ onMessage: onPetMessage, log });
+const { mode: displayMode, explicit: displayModeExplicit } = resolveDisplayMode(process.env);
+const cdpBridge = new RendererBridge({ onMessage: onPetMessage, log });
+const standaloneBridge = new StandaloneBridge({ onMessage: onPetMessage, log, dataDir: companionDir });
+
+let cdpWatchTimer = null;
+const bridge = {
+  post(session, message) {
+    if (session?.id && standaloneBridge.sessions.get(session.id) === session) {
+      standaloneBridge.post(session, message);
+      return;
+    }
+    cdpBridge.post(session, message);
+  },
+  broadcast(message) {
+    cdpBridge.broadcast(message);
+    standaloneBridge.broadcast(message);
+  },
+  remount(session) {
+    if (session?.id && standaloneBridge.sessions.get(session.id) === session) {
+      standaloneBridge.remount(session);
+      return;
+    }
+    cdpBridge.remount(session);
+  },
+  get health() {
+    if (standaloneBridge.sessions.size > 0) return standaloneBridge.health;
+    if (cdpBridge.sessions.size > 0) return { mode: 'cdp', ...cdpBridge.health };
+    if (displayMode === 'standalone' || standaloneBridge.started || standaloneBridge.health.state === 'unavailable' || standaloneBridge.health.state === 'failed') {
+      return standaloneBridge.health;
+    }
+    return { mode: 'cdp', ...cdpBridge.health };
+  },
+  async start() {
+    if (displayMode === 'cdp') {
+      cdpBridge.start();
+      return;
+    }
+    if (displayMode === 'standalone') {
+      const started = await standaloneBridge.start();
+      if (!started?.ok && !displayModeExplicit) {
+        log('standalone unavailable, falling back to CDP window');
+        cdpBridge.start();
+      }
+      return;
+    }
+    await cdpBridge.tick();
+    if (cdpBridge.sessions.size === 0 && (process.platform === 'darwin' || resolveElectronBinary({ dataDir: companionDir }))) {
+      await standaloneBridge.start();
+    }
+    cdpWatchTimer = setInterval(async () => {
+      await cdpBridge.tick();
+      if (cdpBridge.sessions.size > 0 && standaloneBridge.started) {
+        log('CDP window detected, closing standalone window');
+        await standaloneBridge.stop();
+      }
+    }, cdpBridge.interval);
+    cdpWatchTimer.unref?.();
+  },
+  async stop() {
+    clearInterval(cdpWatchTimer);
+    cdpWatchTimer = null;
+    await standaloneBridge.stop();
+    await cdpBridge.stop();
+  },
+};
 const updater = new Updater({
   root: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'),
   installedRoot: join(geminiDir, 'config', 'plugins', 'hagemi-pet-agy'),
@@ -274,11 +343,23 @@ function onPetMessage(message, session) {
       bridge.remount(session);
       break;
     case 'talk':
+      recordInteraction(companionDir, {
+        kind: 'talk',
+        quotaPercent: quota.level == null ? null : Math.round(quota.level * 100),
+        state: lastState || 'idle',
+      });
       brain.consider('talk', context(), { force: true, line: 'talk_offline' }).catch(() => {});
       break;
     case 'touch': {
       const known = ['poke', 'pet', 'coax', 'annoyed', 'puffed', 'redhot', 'sulk', 'shaken', 'grab'];
-      if (known.includes(message.kind)) brain.consider(message.kind, {}).catch(() => {});
+      if (known.includes(message.kind)) {
+        recordInteraction(companionDir, {
+          kind: message.kind,
+          quotaPercent: quota.level == null ? null : Math.round(quota.level * 100),
+          state: lastState || 'idle',
+        });
+        brain.consider(message.kind, {}).catch(() => {});
+      }
       break;
     }
     case 'error':
@@ -296,13 +377,56 @@ async function sendModelChoices(session) {
   } catch { /* The picker falls back to a free-text field. */ }
 }
 
+let ipcServer = null;
+startIpcServer({
+  dataDir: companionDir,
+  log,
+  getStatus: () => ({
+    state: lastState || 'idle',
+    facts: {
+      running: facts.running,
+      subagents: facts.subagents,
+      category: facts.category,
+      lastTool: facts.lastTool,
+      connected: facts.connected,
+    },
+    quota: {
+      level: quota.level,
+      mood: quota.mood,
+      resetInMs: quota.resetInMs,
+    },
+    selectedModel: selectedModel?.label || null,
+    renderer: bridge.health,
+  }),
+  onMood: ({ clear, state, ms, gesture, burst }) => {
+    if (clear) {
+      bridge.broadcast({ t: 'react', state: lastState || 'idle', ms: 100 });
+      publishFacts(true);
+      return;
+    }
+    const payload = { t: 'react', state, ms };
+    if (gesture) payload.gesture = gesture;
+    if (burst) payload.burst = burst;
+    bridge.broadcast(payload);
+  },
+  onSay: ({ text, mood, ms, force }) => {
+    const payload = { t: 'say', text, mood, ai: true, force };
+    if (ms !== undefined) payload.ms = ms;
+    bridge.broadcast(payload);
+  },
+}).then(server => {
+  ipcServer = server;
+}).catch(error => {
+  log(`ipc failed: ${error.message}`);
+});
+
 const timers = [setInterval(pollQuota, 60000), setInterval(pollModel, 20000), setInterval(ambient, 5 * MINUTE)];
 const checkUpdates = () => { if (settings.value.autoCheckUpdates) updater.check(); };
 timers.push(setTimeout(checkUpdates, 15000), setInterval(checkUpdates, UPDATE_INTERVAL_MS));
 for (const timer of timers) timer.unref?.();
 pollModel().then(pollQuota);
 monitor.start();
-bridge.start();
+bridge.start().catch(error => log(`bridge start failed: ${error.message}`));
 log(`started, data in ${dataDir}`);
 
 // Keep the process alive even when every timer above is unreferenced.
@@ -316,6 +440,7 @@ async function shutdown() {
   monitor.stop();
   const force = setTimeout(() => process.exit(0), 2000);
   force.unref?.();
+  await ipcServer?.stop();
   await bridge.stop();
   process.exit(0);
 }

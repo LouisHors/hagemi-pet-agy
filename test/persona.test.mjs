@@ -30,8 +30,8 @@ test('Chinese replies use full-width punctuation', () => {
 });
 
 test('the prompt fixes how she addresses the user', () => {
-  assert.match(buildPrompt({ language: 'en', situation: 'x', facts: [] }), /"big cat", never "human"/);
-  assert.match(buildPrompt({ language: 'zhs', situation: 'x', facts: [] }), /大号猫猫/);
+  assert.match(buildPrompt({ language: 'en', situation: 'x', facts: [] }), /"Master", never "human"/);
+  assert.match(buildPrompt({ language: 'zhs', situation: 'x', facts: [] }), /主人/);
 });
 
 test('over-long replies are cut for the bubble', () => {

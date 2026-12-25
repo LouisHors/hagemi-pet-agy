@@ -2,12 +2,17 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "hagemi-pet-agy",
   "displayName": "Hagemi Pet",
-  "description": "Hagemi (哈基米), a chibi Gemini catgirl who floats in your Antigravity window. She reacts to your agents, subagents, quota, reset times and the hour, and comments in English or Chinese with a configurable token budget.",
-  "version": "0.1.1",
+  "description": "Hagemi (哈基米), a chibi Gemini catgirl who floats in your Antigravity window with independent layered memory, companion persona, and bidirectional pet mood/bubble control.",
+  "version": "0.2.0",
   "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "看看哈基米现在的状态和最近记忆",
+    "从哈基米的记忆里回忆当前项目踩过的坑",
+    "让桌面上的哈基米换个开心表情并说句话"
+  ],
   "author": { "name": "KCFindstr", "url": "https://github.com/KCFindstr" },
-  "homepage": "https://github.com/KCFindstr/hagemi-pet-agy",
-  "repository": { "type": "git", "url": "https://github.com/KCFindstr/hagemi-pet-agy" },
+  "homepage": "https://github.com/LouisHors/hagemi-pet-agy",
+  "repository": { "type": "git", "url": "https://github.com/LouisHors/hagemi-pet-agy" },
   "license": "MIT (code), CC-BY-NC-SA-4.0 (art)",
-  "keywords": ["pet", "desktop-pet", "companion", "gemini", "catgirl", "quota"]
+  "keywords": ["pet", "desktop-pet", "companion", "gemini", "catgirl", "quota", "memory"]
 }

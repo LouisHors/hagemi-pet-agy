@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "hagemi-pet": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/mcp/server.mjs"],
+      "tools": {
+        "hagemi_status": { "eager": true },
+        "hagemi_remember": { "eager": true },
+        "hagemi_recall": { "eager": true },
+        "hagemi_prefs": { "eager": true },
+        "hagemi_mood": { "eager": true },
+        "hagemi_say": { "eager": true }
+      }
+    }
+  }
+}
